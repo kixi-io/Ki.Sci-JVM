@@ -84,6 +84,40 @@ from c in compounds where c.structure.formula == .formula(C2H6O) select c.name
   `NaCl`, for showing; equality, ordering, the literal and the stored form stay
   the Hill text (`ClNa`).
 
+## Rings, Kekulé forms and 2D layout
+
+What a drawing needs, derived from the structure and computed once per molecule
+(the molecule renderer, milestone 1; Ki.Viz draws them). None of it changes a
+canonical SMILES or a stored value.
+
+```kotlin
+val naphthalene = Molecule("c1ccc2ccccc2c1")
+naphthalene.rings.map { it.size }                 // [6, 6]: a minimum cycle basis
+naphthalene.ringSystems.single().kind             // FUSED
+naphthalene.kekuleOrders                          // each bond SINGLE or DOUBLE, for drawing
+val layout = naphthalene.layout                   // points[i] is where atoms[i] sits, in bond lengths
+layout.rotated(30.0); layout.flipped()            // new layouts; a flip swaps wedges
+```
+
+- **`rings`**: the smallest rings from which every ring can be made (norbornane
+  has two five-membered rings, cubane five four-membered ones), always
+  `ringCount` of them. **`ringSystems`** groups them where they share atoms, as
+  `SINGLE`, `SPIRO`, `FUSED` or `BRIDGED` (rings that share more than one bond, or
+  cannot lie flat, as cubane's).
+- **`kekuleOrders`**: alternating single and double bonds for the aromatic bonds
+  (`c1ccccc1` drawn with three double bonds); null when a ring cannot alternate.
+  The molecule itself keeps its aromatic bonds.
+- **`layout`**: the default 2D layout, a `Layout` value. Rings are regular
+  polygons, fused rings share an edge, chains zig-zag at 120 degrees, and a stereo
+  double bond is drawn with its configuration. x grows to the right and y down, as
+  on a page. A layout carries the SMILES its points follow, so a saved layout is
+  re-mapped to a molecule with `onto(molecule)`. `Layout.VERSION` names the
+  algorithm's version. Templates, refinement, orientation and wedges come in the
+  renderer's later milestones; a bridged system is laid out roughly
+  (`layout.rough`).
+
+The algorithms and where their ideas came from are in `docs/PROVENANCE.md`.
+
 ## Functions
 
 One rule for text: **it is a formula or a common name, in every function.**
