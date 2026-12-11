@@ -42,7 +42,7 @@ class SciBagTest : FunSpec({
         ks("say .formula(H2O).mass") shouldBe "18.015Da"
         ks("say .element(Fe).name") shouldBe "Iron"
         ks("let m = .smiles(\"CCO\")\nsay m is Molecule\nsay m == .smiles(\"C(O)C\")") shouldBe "true\ntrue"
-        ks("use ki.sci.*\nsay mass(\"NaCl\")\nsay element(26).symbol\nsay formula(molecule(\"c1ccccc1\")).hill") shouldBe "58.43976928Da\nFe\nC6H6"
+        ks("use ki.sci.*\nsay mass(\"NaCl\")\nsay element(26).symbol\nsay formula(smiles(\"c1ccccc1\")).hill") shouldBe "58.43976928Da\nFe\nC6H6"
         ks("use ki.sci\nsay sci.speedOfLight") shouldBe "299792458mps"
         ks("say .isotope(13C) < .isotope(14C)") shouldBe "true"
         ks("say .element(Na) < .element(Cl)") shouldBe "true"

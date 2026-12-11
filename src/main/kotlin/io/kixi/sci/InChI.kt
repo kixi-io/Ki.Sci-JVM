@@ -6,8 +6,8 @@ package io.kixi.sci
  * version, a formula layer in Hill order, and layers that start with a known prefix
  * letter. Two InChIs are equal when their texts are.
  *
- * Ki.Sci does not compute InChIs or their keys: that needs the InChI library, which
- * Ki.Chem.Ext brings (with CDK), adding `inchiKey` and `inchi(molecule)`.
+ * Ki.Sci does not compute InChIs or their keys yet: `inchiKey` and
+ * `inchi(molecule)` come later, with InChI generation.
  */
 public class InChI private constructor(
     /** The identifier, whole. */

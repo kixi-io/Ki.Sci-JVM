@@ -17,14 +17,16 @@ import io.kixi.uom.Unit as KiUnit
  *
  * - `Element` `.element(Na)`, `Isotope` `.isotope(13C)`, `Formula` `.formula(C6H12O6)`,
  *   `Molecule` `.smiles("CCO")`, `InChI` `.inchi("InChI=1S/…")`.
- * - Functions `element(x)`, `isotope(x)`, `formula(x)`, `molecule(x)`, `mass(x)`.
+ * - Functions `element(x)`, `isotope(x)`, `formula(x)`, `molecule(x)`, `smiles(x)`, `mass(x)`.
+ *   Text given to them is a formula or a common name ([CommonCompounds]); SMILES is
+ *   always said: the literal `.smiles("CCO")`, or `smiles(text)`.
  * - Constants (CODATA 2022) whose units Ki.Core has: `speedOfLight`, `electronMass`,
  *   `protonMass`, `neutronMass`. The others wait for Ki.Core's energy and charge
  *   units.
  *
  * The bag is found on the classpath through `META-INF/services`. Its Kotlin API is
- * [Elements], [Isotopes], [Formula], [Molecule] and [InChI]. Other bags add members
- * to its types through their `extensions` (Ki.Chem.Ext adds `inchiKey` to Molecule).
+ * [Elements], [Isotopes], [Formula], [Molecule], [MoleculeBuilder], [CommonCompounds]
+ * and [InChI]. Other bags add members to its types through their `extensions`.
  */
 public class SciBag : TypeBag {
     override val name: String get() = NAME
@@ -44,6 +46,7 @@ public class SciBag : TypeBag {
             BagFunction("isotope", 1..2, "Isotope") { a -> if (a.size == 2) isotopeOf(a[0], a[1]) else isotopeOf(a[0]) },
             BagFunction("formula", 1..1, "Formula") { a -> formulaOf(a[0]) },
             BagFunction("molecule", 1..1, "Molecule") { a -> moleculeOf(a[0]) },
+            BagFunction("smiles", 1..1, "Molecule") { a -> smilesOf(a[0]) },
             BagFunction("mass", 1..1, "Quantity") { a -> massOf(a[0]) },
         )
 
@@ -83,18 +86,46 @@ public class SciBag : TypeBag {
             return Isotopes.find(e.number, a) ?: throw SciException("There is no isotope $a${e.symbol}")
         }
 
-        /** A formula from text, a molecule (its formula), or a formula. */
+        /**
+         * A formula from a formula, a molecule (its formula), or text: a formula
+         * (`NaCl`, `Ca(OH)2`), or else a common name (`Tris`), which gives that
+         * compound's formula. Text is never read as SMILES.
+         */
         @JvmStatic
         public fun formulaOf(x: Any?): Formula = when (x) {
             is Formula -> x
             is Molecule -> x.formula
-            is String -> Formula.parse(x)
+            is String -> try { Formula.parse(x) } catch (e: SciException) { CommonCompounds.formulaOf(x) ?: throw e }
             else -> throw SciException("Expected a formula, got ${name(x)}")
         }
 
-        /** A molecule from SMILES text, or a molecule. */
+        /**
+         * A molecule from a molecule, or from text that is a common name (`Tris`,
+         * `glucose`, `sodium chloride`). A formula has no structure, so formula text
+         * is refused, pointing to `formula(x)`; SMILES is `smiles(x)` or the literal
+         * `.smiles("CCO")`.
+         */
         @JvmStatic
         public fun moleculeOf(x: Any?): Molecule = when (x) {
+            is Molecule -> x
+            is String -> CommonCompounds.lookup(x) ?: run {
+                val t = x.trim()
+                val q = "\"" + t + "\""
+                val alsoSmiles = Molecule.parseOrNull(t) != null
+                if (Formula.parseOrNull(t) != null) throw SciException(
+                    "$q is a formula, and a formula has no structure: write formula($q). molecule(x) takes a common name such as Tris or glucose" +
+                            (if (alsoSmiles) "; if $q is SMILES, write smiles($q)." else "."))
+                throw SciException(
+                    "$q is not a common name. molecule(x) takes a common name such as Tris or glucose" +
+                            (if (alsoSmiles) "; for SMILES, write smiles($q)." else "; for SMILES, write smiles(x)."))
+            }
+            is Formula -> throw SciException("${x.written} is a formula, and a formula has no structure. molecule(x) takes a common name; for SMILES, write smiles(x).")
+            else -> throw SciException("Expected a common name or a molecule, got ${name(x)}")
+        }
+
+        /** A molecule from SMILES text, or a molecule: what the literal `.smiles("CCO")` reads, for text a script holds. */
+        @JvmStatic
+        public fun smilesOf(x: Any?): Molecule = when (x) {
             is Molecule -> x
             is String -> Molecule.parse(x)
             else -> throw SciException("Expected SMILES text, got ${name(x)}")
@@ -102,8 +133,9 @@ public class SciBag : TypeBag {
 
         /**
          * The molar mass of a formula, a molecule or an element (its standard atomic
-         * weight), or an isotope's mass, in Da. Text is read as a formula, never as
-         * SMILES: `mass("CCO")` is C2O; write `mass(molecule("CCO"))`.
+         * weight), or an isotope's mass, in Da. Text is a formula or a common name,
+         * never SMILES: `mass("CCO")` is C2O; ethanol is `mass(smiles("CCO"))` or
+         * `mass("ethanol")`.
          */
         @JvmStatic
         public fun massOf(x: Any?): Quantity<*> = when (x) {
@@ -112,7 +144,7 @@ public class SciBag : TypeBag {
             is Molecule -> x.mass
             is Formula -> x.mass
             is InChI -> x.formula?.mass ?: throw SciException("This InChI has no formula layer")
-            is String -> Formula.parse(x).mass
+            is String -> formulaOf(x).mass
             else -> throw SciException("Expected a formula, molecule, element or isotope, got ${name(x)}")
         }
     }
@@ -248,6 +280,7 @@ public object MoleculeType : ValueType<Molecule> {
 
     override val members: List<Member<Molecule>> = listOf(
         Member("smiles", null, "String") { m, _ -> m.smiles },
+        Member("name", null, "String") { m, _ -> m.name },
         Member("formula", null, "Formula") { m, _ -> m.formula },
         Member("mass", null, "Quantity") { m, _ -> m.mass },
         Member("monoisotopicMass", null, "Quantity") { m, _ -> m.monoisotopicMass },

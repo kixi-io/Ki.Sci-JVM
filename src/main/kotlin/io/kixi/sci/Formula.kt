@@ -33,6 +33,10 @@ import io.kixi.uom.Unit as KiUnit
  * without carbon, every element alphabetically. The charge follows (`H4N+`,
  * `O4S^2-`). This is the literal: `.formula(C6H12O6)`.
  *
+ * A formula read from text also keeps that text ([written]: `NaCl`, `Ca(OH)2`,
+ * `CuSO4·5H2O`), for showing it as a chemist wrote it. It is no part of the value:
+ * equality, ordering, the literal and the stored form are the Hill text.
+ *
  * ## Masses
  *
  * [mass] is the molar mass from the standard atomic weights; electrons are not
@@ -44,12 +48,21 @@ public class Formula private constructor(
     private val atoms: Map<Element, Int>,
     /** The net charge, in units of the elementary charge. */
     public val charge: Int,
+    private val writtenText: String? = null,
 ) {
     /** The formula in Hill order with its charge: `C6H12O6`, `H4N+`, `O4S^2-`. */
     public val hill: String = buildString {
         for ((e, n) in atoms) { append(e.symbol); if (n != 1) append(n) }
         append(chargeText(charge))
     }
+
+    /**
+     * The formula as it was written, for display: the text it was read from, without
+     * whitespace and with subscripts as digits (`NaCl`, `Ca(OH)2`, `CuSO4·5H2O`,
+     * `NH4+`). A formula not read from text (built from counts, derived from a
+     * molecule, a sum or a multiple) has its [hill] text here.
+     */
+    public val written: String get() = writtenText ?: hill
 
     /** Element symbol to count, in Hill order. */
     public val counts: Map<String, Int> get() = atoms.entries.associateTo(LinkedHashMap()) { it.key.symbol to it.value }
@@ -149,6 +162,7 @@ public class Formula private constructor(
     private class FormulaReader(private val original: String) {
         private val s: String
         private val charge: Int
+        private val written: String
 
         init {
             // A charge after a space: "SO4 2-" is sulfate, not O42S-.
@@ -161,6 +175,7 @@ public class Formula private constructor(
                 sb.append(if (sub >= 0) '0' + sub else ch)
             }
             var t = sb.toString()
+            written = t
             var q = 0
             // Superscript charge: ²⁻, ⁺, ³⁺.
             val sup = Regex("([⁰¹²³⁴⁵⁶⁷⁸⁹]*)([⁺⁻])$").find(t)
@@ -201,7 +216,7 @@ public class Formula private constructor(
                 if (p.pos != body.length) fail("Unexpected '${body[p.pos]}'")
                 for ((e, n) in counts) total[e] = try { Math.addExact(total[e] ?: 0, Math.multiplyExact(n, multiplier)) } catch (x: ArithmeticException) { fail("A count too large") }
             }
-            return Formula(hillOrder(total), charge)
+            return Formula(hillOrder(total), charge, written)
         }
 
         private inner class Parser(private val b: String) {

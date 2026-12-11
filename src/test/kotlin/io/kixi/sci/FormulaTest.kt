@@ -138,4 +138,30 @@ class FormulaTest : FunSpec({
             Elements.bySymbol("U")!!.isotopes.mapNotNull { it.abundance }.sum() shouldBe (1.0 plusOrMinus 1e-9)
         }
     }
+
+    test("a formula keeps the text it was written as, for display only") {
+        fun f(s: String) = Formula.parse(s)
+        f("NaCl").written shouldBe "NaCl"
+        f("Ca(OH)2").written shouldBe "Ca(OH)2"
+        f("CuSO4·5H2O").written shouldBe "CuSO4·5H2O"
+        f("[Cu(NH3)4]SO4").written shouldBe "[Cu(NH3)4]SO4"
+        f(" Na Cl ").written shouldBe "NaCl"
+        f("H₂O").written shouldBe "H2O"
+        f("NH4+").written shouldBe "NH4+"
+        f("SO4^2-").written shouldBe "SO4^2-"
+        f("SO4 2-").written shouldBe "SO4^2-"
+        f("2H2O").written shouldBe "2H2O"
+        // It is no part of the value.
+        f("NaCl") shouldBe f("ClNa")
+        f("NaCl").hashCode() shouldBe f("ClNa").hashCode()
+        f("NaCl").toString() shouldBe "ClNa"
+        FormulaType.encode(f("NaCl")).toList() shouldBe FormulaType.encode(f("ClNa")).toList()
+        FormulaType.format(f("NaCl")) shouldBe ".formula(ClNa)"
+        // A formula not read from text shows in Hill order.
+        Formula.of(mapOf(Elements.bySymbol("Na")!! to 1, Elements.bySymbol("Cl")!! to 1)).written shouldBe "ClNa"
+        f("NaCl").times(2).written shouldBe "Cl2Na2"
+        (f("NaCl") + f("H2O")).written shouldBe "ClH2NaO"
+        FormulaType.decode(FormulaType.encode(f("NaCl")), SciBag.VERSION).written shouldBe "ClNa"
+        Molecule.parse("[Na+].[Cl-]").formula.written shouldBe "ClNa"
+    }
 })
