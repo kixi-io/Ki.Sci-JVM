@@ -1,5 +1,8 @@
 package io.kixi.sci
 
+import io.kixi.sci.layout.DefaultLayout
+import io.kixi.sci.perceive.Kekulizer
+import io.kixi.sci.perceive.RingPerception
 import io.kixi.uom.MolarMass
 import io.kixi.uom.Quantity
 import java.math.BigDecimal
@@ -166,6 +169,36 @@ public class Molecule private constructor(
 
     /** True when the molecule has stereochemistry: a tetrahedral center or a stereo double bond. */
     public val stereo: Boolean get() = g.atoms.any { it.chiral != 0 } || g.stereo.isNotEmpty()
+
+    private val perceivedRings by lazy { RingPerception.perceive(this) }
+
+    /**
+     * The rings: a minimum cycle basis (the smallest set of shortest rings from which
+     * every ring of the molecule can be made), shortest first, then by their lowest
+     * atom indexes. Naphthalene has two six-membered rings, norbornane two five-membered
+     * ones. There are always [ringCount] of them.
+     */
+    public val rings: List<Ring> get() = perceivedRings.rings
+
+    /** The [rings] grouped where they share atoms, in the order of their lowest atom. */
+    public val ringSystems: List<RingSystem> get() = perceivedRings.systems
+
+    /**
+     * The bond orders with every [BondOrder.AROMATIC] bond made single or double, so
+     * that `c1ccccc1` can be drawn with alternating bonds; for each bond, in [bonds]
+     * order. Null when the aromatic atoms cannot be given alternating bonds (a
+     * molecule written with an impossible aromatic ring). Only a drawing uses this:
+     * the molecule, its canonical SMILES and its equality are unchanged.
+     */
+    public val kekuleOrders: List<BondOrder>? by lazy { Kekulizer.kekulize(this) }
+
+    /**
+     * The default 2D layout: computed from the structure the first time it is asked
+     * for, then kept with the molecule, so a molecule shown many times (one compound
+     * in many wells) is laid out once. Written in [smiles], so `layout.points[i]` is
+     * where `atoms[i]` sits. See [Layout].
+     */
+    public val layout: Layout by lazy { DefaultLayout.of(this) }
 
     override fun equals(other: Any?): Boolean = other is Molecule && other.smiles == smiles
     override fun hashCode(): Int = smiles.hashCode()
