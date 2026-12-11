@@ -16,7 +16,16 @@ say m == .smiles("CCO")       // true: compared by canonical SMILES
 say m.formula                 // C2H6O
 say m.mass                    // 46.069Da
 say mass("NaCl")              // 58.43976928Da
+say molecule("Tris").formula  // C4H11NO3: a common name gives a molecule
 say .element(Fe).group        // 8
+```
+
+```kotlin
+val ethanol = Molecule("CCO")                              // the same as Molecule.parse
+val ethylamine = ethanol.edit { setElement(2, "N") }       // a copy with the change
+val salt = Molecule("[Na+]") + Molecule("[Cl-]")           // [Cl-].[Na+]
+val methanol = buildMolecule { val c = atom("C"); val o = atom("O"); bond(c, o) }
+ethanol.atoms.map { it.element.symbol to it.hydrogens }    // [(C, 3), (C, 2), (O, 1)]
 ```
 
 ```kq
@@ -46,14 +55,55 @@ from c in compounds where c.structure.formula == .formula(C2H6O) select c.name
   stereo marks on atoms that are not stereocenters are dropped (`C[C@H](C)C` is
   `CC(C)C`), and an unwritten bond between aromatic rings is single
   (`c1ccccc1c1ccccc1`), as RDKit, Open Babel and CDK read them. There is no
-  aromaticity model: aromatic and Kekulé forms of one molecule are different
-  values until Ki.Chem.Ext (CDK) adds one. Up to 5,000 atoms.
-- **InChI**: checked and kept as text. Keys need the InChI library, which
-  Ki.Chem.Ext brings.
+  aromaticity model yet: aromatic and Kekulé forms of one molecule are different
+  values. Up to 5,000 atoms.
+- **InChI**: checked and kept as text. Ki.Sci does not compute InChIs or their
+  keys yet.
 
-Functions: `element(x)`, `isotope(x)` or `isotope(element, massNumber)`,
-`formula(x)`, `molecule(x)`, `mass(x)` (text is a formula: `mass("CCO")` is
-C2O's mass; write `mass(molecule("CCO"))` for ethanol). Constants (CODATA
+## The molecule model
+
+- **`Molecule` is immutable and always has a structure.** `atoms`, `bonds` and
+  `stereoElements` (`Tetrahedral`, `DoubleBondStereo`) are a read-only view in
+  the order the canonical SMILES writes the atoms, so equal molecules have
+  identical lists however each was written. Hydrogens are counts on their atoms
+  (`Atom.hydrogens`). A chemical without a structure is a `Formula`.
+- **`MoleculeBuilder` is the mutable form**, and is not a Molecule: it is the
+  receiver of `buildMolecule { }` and `m.edit { }`, and `m.toBuilder()` starts
+  one from a copy. `build()` accepts exactly what the SMILES reader accepts, so
+  a built molecule and a parsed one cannot differ. `m1 + m2` puts two molecules
+  together as disconnected components (a salt, a mixture).
+- **One instance per molecule in use.** The factories (`Molecule("…")`, `parse`,
+  `build()`, RevDB's decoding) keep the molecules in use in a pool by canonical
+  SMILES, held weakly, so what a molecule derives is computed once. Equality is
+  by value; `===` is not part of the API.
+- **Common names.** `CommonCompounds` holds forty lab reagents (Tris, HEPES,
+  EDTA, glucose, sodium chloride) with their structures from PubChem and their
+  formulas as a lab writes them. `Molecule.named("Tris")`, and `m.name` for a
+  molecule that is in the table.
+- **A formula keeps how it was written.** `Formula.parse("NaCl").written` is
+  `NaCl`, for showing; equality, ordering, the literal and the stored form stay
+  the Hill text (`ClNa`).
+
+## Functions
+
+One rule for text: **it is a formula or a common name, in every function.**
+SMILES always says so: the literal `.smiles("CCO")`, or `smiles(text)`.
+
+| Function | Returns | Text is read as |
+|---|---|---|
+| `formula(x)` | Formula | a formula, then a common name |
+| `molecule(x)` | Molecule | a common name |
+| `smiles(x)` | Molecule | SMILES |
+| `mass(x)` | Quantity (Da) | a formula, then a common name |
+| `element(x)` | Element | a symbol, a name or an atomic number |
+| `isotope(x)`, `isotope(element, massNumber)` | Isotope | `13C`, `C-13`, `D` |
+
+So `mass("CCO")` is C2O's mass; ethanol is `mass(smiles("CCO"))` or
+`mass("ethanol")`. `molecule("NaCl")` is refused, because a formula has no
+structure, and says to write `formula("NaCl")`. Each also takes the values it
+can turn into its result (`formula(m)` is a molecule's formula).
+
+Constants (CODATA
 2022, as quantities): `speedOfLight`, `electronMass`, `protonMass`,
 `neutronMass`. The constants
 whose units Ki.Core does not have yet (Avogadro, Boltzmann, Planck, the gas
@@ -72,7 +122,9 @@ A composite build with the sibling checkouts `../Ki.Core-JVM`, `../Ki.KD-JVM`,
 The canonical SMILES tests write every molecule of a corpus, and of two random
 fuzz sets, in many random atom orders and check that each reads back to the same
 canonical form. The corpus round trip puts every sample value through KD, KS
-and RevDB.
+and RevDB. `MoleculePoolTest` has a benchmark that is skipped unless
+`-Dki.sci.bench=true` is set: decoding many wells of few compounds with the
+pool on and off.
 
 MIT license. The element and isotope data are from IUPAC/CIAAW and the AME2020
 evaluation, by way of the public-domain `periodictable` package.
